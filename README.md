@@ -84,6 +84,6 @@ flowchart TD
 - The photo is optional: the layout reserves space for it only if the user asks for it.
 - Output file name: `FirstName_LastName_CV_Position.pdf`.
 - The resume is written in the same language as the job offer.
- Seniority level (junior or senior) is a field of the profile, chosen by the user during profile review. It sets the resume length: 1 page for junior, up to 2 pages for senior.
+- Seniority level (junior or senior) is a field of the profile, chosen by the user during profile review. It sets the resume length: 1 page for junior, up to 2 pages for senior.
 - Rewriting may reuse the offer's vocabulary, but it must never add a skill, a number, or a fact that is not in the profile.
 - The template is fixed, simple, and readable by applicant tracking systems (ATS). The resume is limited to **one page**, so only the best-ranked items are kept.
