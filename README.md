@@ -1,31 +1,83 @@
 # generator_cv
-# Conception du projet
 
-## Diagramme global
+# Project Design
+
+This project generates a tailored, one-page PDF resume for each job offer. It starts from a single master profile and highlights how that profile matches the target job.
+
+## Global diagram
+
+The system takes two inputs, a master profile and a job offer. It compares them and produces a personalized resume.
 
 ```mermaid
 flowchart LR
-    A[Profil maître<br/>URL ou texte] --> B[Profil structuré]
-    C[Offre d'emploi] --> D[Critères du poste]
+    A[Master profile<br/>URL or pasted text] --> B[Structured profile]
+    C[Job offer] --> D[Job criteria]
     B --> E[Matching]
     D --> E
-    E --> F[CV PDF personnalisé]
-
+    E --> F[Tailored PDF resume]
 ```
-## Diagramme du workflow « Création du profil »
+
+## Workflow 1: Profile creation
+
+This workflow runs once. It builds the master profile from a portfolio URL or from pasted text, and stores it for all future resumes.
 
 ```mermaid
 flowchart TD
-    A[Début] --> B{Source du profil}
-    B -->|URL| C[Lire la page]
-    B -->|Texte collé| E[Texte brut]
-    C -->|Succès| E
-    C -->|Échec| D[Demander à coller le texte]
+    A[Start] --> B{Profile source}
+    B -->|URL| C[Read the page]
+    B -->|Pasted text| E[Raw text]
+    C -->|Success| E
+    C -->|Failure| D[Ask the user to paste the text]
     D --> E
-    E --> F[Extraction du profil structuré]
-    F --> G[Relecture et correction]
-    G --> H{Profil validé ?}
-    H -->|Non| G
-    H -->|Oui| I[Verrouiller le profil]
-    I --> J[(Profil enregistré)]
+    E --> F[Extract a structured profile]
+    F --> G[Review and correct]
+    G --> H{Profile validated?}
+    H -->|No| G
+    H -->|Yes| I[Lock the profile]
+    I --> J[(Saved profile)]
 ```
+
+**Decisions**
+
+- Two input options: a URL or pasted text. Some websites block automated reading, so if the URL fails, the user is asked to paste the text instead.
+- The extracted profile is reviewed manually once, then locked. This prevents an extraction error from appearing in every future resume.
+- File import (PDF or Word) is not supported.
+
+## Workflow 2: Resume generation
+
+This workflow runs for every job offer. It analyzes the offer, compares it with the saved profile, and lets the user decide before the resume is created.
+
+```mermaid
+flowchart TD
+    A[Start] --> B{Offer source}
+    B -->|Link| C[Read the page]
+    B -->|Pasted text| E[Offer text]
+    C -->|Success| E
+    C -->|Failure| D[Ask the user to paste the text]
+    D --> E
+    E --> F[Analyze the offer]
+    F --> G[Criteria: required, preferred, keywords, language]
+    P[(Saved profile)] --> H
+    G --> H[Matching: keywords and meaning]
+    H --> I[Match score]
+    H --> J[Report: missing criteria]
+    H --> K[Proposed content for 1 page]
+    I --> Q{User decision}
+    J --> Q
+    K --> Q
+    Q -->|Stop| R[End: no resume]
+    Q -->|Confirm or edit the content| S[Validated content]
+    S --> L[Rewrite in the offer's language]
+    L --> M[Fill the template]
+    M --> N[PDF resume]
+```
+
+**Decisions**
+
+- The job offer can be a link or pasted text, with the same fallback as for the profile.
+- The offer analysis separates **required** from **preferred** skills, so a missing required skill weighs more in the score.
+- Matching combines exact keywords with meaning-based comparison, so synonyms and different wordings are recognized (for example, an offer written in French matched against a profile written in English).
+- After matching, the user sees the score, the report of missing criteria, and the proposed content. They can **stop** (no resume is created) or **confirm or edit** the content. This is a second human checkpoint, after the profile validation.
+- The resume is written in the **same language as the job offer**.
+- Rewriting may reuse the offer's vocabulary, but it must never add a skill, a number, or a fact that is not in the profile.
+- The template is fixed, simple, and readable by applicant tracking systems (ATS). The resume is limited to **one page**, so only the best-ranked items are kept.
