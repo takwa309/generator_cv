@@ -61,7 +61,6 @@ flowchart TD
     G --> H[Matching: keywords and meaning]
     H --> I[Match score]
     H --> J[Report: missing criteria]
-    H --> K[Proposed content for 1 page]
     I --> Q{User decision}
     J --> Q
     Q -->|Stop| R[End: no resume]
