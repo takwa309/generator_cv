@@ -64,9 +64,8 @@ flowchart TD
     H --> K[Proposed content for 1 page]
     I --> Q{User decision}
     J --> Q
-    K --> Q
     Q -->|Stop| R[End: no resume]
-    Q -->|Confirm or edit the content| S[Validated content]
+    Q -->|generate the content| S[Validated content]
     S --> L[Rewrite in the offer's language]
     L --> M[Fill the template]
     M --> N[PDF resume]
