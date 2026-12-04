@@ -19,16 +19,19 @@ flowchart LR
 
 ## Workflow 1: Profile creation
 
-This workflow runs once. It builds the master profile from a portfolio URL or from pasted text, and stores it for all future resumes.
+This workflow runs once. It builds the master profile from a portfolio URL, pasted text, or an imported file, and stores it for all future resumes.
 
 ```mermaid
 flowchart TD
     A[Start] --> B{Profile source}
     B -->|URL| C[Read the page]
     B -->|Pasted text| E[Raw text]
+    B -->|File| F0[Read the file]
     C -->|Success| E
-    C -->|Failure| D[Ask the user to paste the text]
-    D --> E
+    C -->|Failure| D[Ask the user to choose another source]
+    F0 -->|Enough text| E
+    F0 -->|Unreadable or empty| D
+    D --> B
     E --> F[Extract a structured profile]
     F --> G[Review and correct]
     G --> H{Profile validated?}
@@ -39,9 +42,18 @@ flowchart TD
 
 **Decisions**
 
-- Two input options: a URL or pasted text. Some websites block automated reading, so if the URL fails, the user is asked to paste the text instead.
+- Three input options: a URL, pasted text, or a file (PDF). All three produce raw text, which then follows the same path: extraction, review, lock.
+- Some websites block automated reading. If a source fails (page blocked, file unreadable or empty), the user is sent back to choose another source.
+- A page that loads but returns almost no text (for example a site built with JavaScript) counts as a failure. Likewise, a scanned PDF with no readable text counts as a failure, and the user is asked to paste the text instead.
+- Reading a URL follows a cascade, from the simplest method to the most capable:
+  1. A simple page request.
+  2. An automated browser, for pages built with JavaScript.
+  3. If both fail, the user is asked for pasted text or a file.
+- The system never tries to bypass a protection: if a site blocks automated access, or requires a login, it stops and asks for another source.
 - The extracted profile is reviewed manually once, then locked. This prevents an extraction error from appearing in every future resume.
-- File import (PDF or Word) is not supported.
+- Tags are created automatically during extraction, and the user can correct them during the review.
+- The seniority level (junior or senior) is chosen by the user during the review. It sets the resume length later: 1 page for junior, up to 2 pages for senior.
+- The profile structure adapts to any type of profile: only the identity section is required, all others are optional, and an "Other" section keeps anything that does not fit elsewhere.
 
 ## Workflow 2: Resume generation
 
