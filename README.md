@@ -1,101 +1,76 @@
-# generator_cv
+# AI CV Generator (n8n)
 
-# Project Design
+Generates a tailored PDF resume for a job offer. The workflow compares a candidate profile with the offer, shows a match score and the gaps, then lets the user decide whether to generate the resume.
 
-This project generates a tailored, one-page PDF resume for each job offer. It starts from a single master profile and highlights how that profile matches the target job.
+![Main workflow](screenshots/cv-generator-workflow.png)
 
-## Global diagram
-
-The system takes two inputs, a master profile and a job offer. It compares them and produces a personalized resume.
-
-```mermaid
-flowchart LR
-    A[Master profile<br/>URL or pasted text] --> B[Structured profile]
-    C[Job offer] --> D[Job criteria]
-    B --> E[Matching]
-    D --> E
-    E --> F[Tailored PDF resume]
-```
-
-## Workflow 1: Profile creation
-
-This workflow runs once. It builds the master profile from a portfolio URL, pasted text, or an imported file, and stores it for all future resumes.
+## How it works
 
 ```mermaid
 flowchart TD
-    A[Start] --> B{Profile source}
-    B -->|URL| C[Read the page]
+    A[Form: profile + job offer text] --> B{Profile source}
+    B -->|URL| C[Jina Reader]
+    B -->|PDF| D[Extract from PDF]
     B -->|Pasted text| E[Raw text]
-    B -->|File| F0[Read the file]
-    C -->|Success| E
-    C -->|Failure| D[Ask the user to choose another source]
-    F0 -->|Enough text| E
-    F0 -->|Unreadable or empty| D
-    D --> B
-    E --> F[Extract a structured profile]
-    F --> G[Review and correct]
-    G --> H{Profile validated?}
-    H -->|No| G
-    H -->|Yes| I[Lock the profile]
-    I --> J[(Saved profile)]
+    C --> F[Gemini: structured profile]
+    D --> F
+    E --> F
+    A --> G[Gemini: structured job criteria]
+    F --> H[Keyword matching]
+    G --> H
+    H --> I[Semantic matching with Jina embeddings]
+    I --> J[Score and missing criteria]
+    J --> K{User decision}
+    K -->|Stop| L[No resume]
+    K -->|Generate| M[Gemini: write the resume]
+    M --> N[Markdown to HTML to PDF with PDFBolt]
 ```
 
-**Decisions**
+The project has three workflows: the main one, plus two sub-workflows for [profile extraction](screenshots/profile-extraction.png) and [job offer extraction](screenshots/job-offer-extraction.png).
 
-- Three input options: a URL, pasted text, or a file (PDF). All three produce raw text, which then follows the same path: extraction, review, lock.
-- Some websites block automated reading. If a source fails (page blocked, file unreadable or empty), the user is sent back to choose another source.
-- A page that loads but returns almost no text (for example a site built with JavaScript) counts as a failure. Likewise, a scanned PDF with no readable text counts as a failure, and the user is asked to paste the text instead.
-- Reading a URL follows a cascade, from the simplest method to the most capable:
-  1. A simple page request.
-  2. An automated browser, for pages built with JavaScript.
-  3. If both fail, the user is asked for pasted text or a file.
-- The system never tries to bypass a protection: if a site blocks automated access, or requires a login, it stops and asks for another source.
-- The extracted profile is reviewed manually once, then locked. This prevents an extraction error from appearing in every future resume.
-- Tags are created automatically during extraction, and the user can correct them during the review.
-- The seniority level (junior or senior) is chosen by the user during the review. It sets the resume length later: 1 page for junior, up to 2 pages for senior.
-- The profile structure adapts to any type of profile: only the identity section is required, all others are optional, and an "Other" section keeps anything that does not fit elsewhere.
+## Match score
 
-## Workflow 2: Resume generation
+| Component | Weight | Method |
+|---|---|---|
+| Required skills | 30% | Exact keyword matching, with groups of alternatives |
+| Missions | 30% | Embedding similarity with experiences and projects |
+| Education | 20% | Embedding similarity with degrees |
+| Preferred skills and concepts | 10% | Exact keyword matching |
+| Languages | 10% | Comparison of language levels |
 
-This workflow runs for every job offer. It analyzes the offer, compares it with the saved profile, and lets the user decide before the resume is created.
+A component with no data is left out and the other weights are rescaled. The user is warned when fewer than four components could be evaluated.
 
-```mermaid
-flowchart TD
-    A[Start] --> B{Offer source}
-    B -->|Link| C[Read the page]
-    B -->|Pasted text| E[Offer text]
-    C -->|Success| E
-    C -->|Failure| D[Ask the user to paste the text]
-    D --> E
-    E --> F[Analyze the offer]
-    F --> G[Criteria: required, preferred, keywords, language]
-    P[(Saved profile)] --> H
-    G --> H[Matching: keywords and meaning]
-    H --> I[Match score]
-    H --> J[Report: missing criteria]
-    I --> Q{User decision}
-    J --> Q
-    Q -->|Stop| R[End: no resume]
-    Q -->|generate the content| S[Validated content]
-    S --> L[Rewrite in the offer's language]
-    L --> M[Fill the template]
-    M --> N[PDF resume]
-```
+## Design decisions
 
-**Decisions**
+- **Structured outputs:** the profile and the job offer are extracted into JSON schemas, with temperature set to 0.
+- **Score computed in code:** the LLM extracts the data, but it does not decide the score.
+- **Human checkpoint:** the resume is generated only after the user has seen the score and confirmed.
+- **Limiting invented content:** the writing prompt treats the profile as the only source of truth and receives the list of missing skills, which it must not add.
+- **Offer language:** the resume is written in the language of the job offer, targeting one page.
 
-- The job offer can be a link or pasted text, with the same fallback as for the profile.
-- The offer analysis separates **required** from **preferred** skills, so a missing required skill weighs more in the score.
-- Matching combines exact keywords with meaning-based comparison, so synonyms and different wordings are recognized (for example, an offer written in French matched against a profile written in English).
-- After matching, the user sees the score, the report of missing criteria, and the proposed content. They can **stop** (no resume is created) or **confirm or edit** the content. This is a second human checkpoint, after the profile validation.
-- The resume is written in the **same language as the job offer**.
-**Layout rules**
+## Tech stack
 
-- Length: **1 page** for junior profiles (under 5 years of experience), **up to 2 pages** for senior profiles.
-- Black and white only. The only image allowed is an optional photo, in color.
-- The photo is optional: the layout reserves space for it only if the user asks for it.
-- Output file name: `FirstName_LastName_CV_Position.pdf`.
-- The resume is written in the same language as the job offer.
-- Seniority level (junior or senior) is a field of the profile, chosen by the user during profile review. It sets the resume length: 1 page for junior, up to 2 pages for senior.
-- Rewriting may reuse the offer's vocabulary, but it must never add a skill, a number, or a fact that is not in the profile.
-- The template is fixed, simple, and readable by applicant tracking systems (ATS). The resume is limited to **one page**, so only the best-ranked items are kept.
+n8n, Google Gemini 2.5 Flash, Jina Reader, Jina Embeddings (`jina-embeddings-v3`), JavaScript, PDFBolt
+
+## Setup
+
+1. Import the files from `workflows/` into n8n: the two sub-workflows first, then the main one.
+2. In the main workflow, reselect the sub-workflows in both "Call" nodes.
+3. Create your own credentials: Google Gemini, Jina (Header Auth) and PDFBolt.
+4. If the PDFBolt node is not recognized, install its community node.
+5. Run the main workflow and fill in the form. Use one profile source: URL, PDF or text. The job offer is pasted as text.
+
+## Limitations
+
+- The profile is extracted again at each run and is not reviewed by the user.
+- There is no fallback if a web page cannot be read.
+- Skill matching is exact, so synonyms or translated terms can be reported as missing.
+- The one-page length and the no-invention rule rely on the prompt. Check the resume before sending it.
+- The similarity thresholds still need calibration on known resume and offer pairs.
+
+## Possible improvements
+
+- Save a master profile after a manual review.
+- Accept a job offer link.
+- Let the user edit the content before the PDF is created.
+- Verify the generated resume against the profile automatically.
