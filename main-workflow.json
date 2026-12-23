@@ -1,0 +1,505 @@
+{
+  "name": "Global workflow_generation_cv",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ccn9fi1O4kRqcwg5",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/ccn9fi1O4kRqcwg5",
+          "cachedResultName": "Job offer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        144,
+        112
+      ],
+      "id": "6deb57c8-3057-412c-9ced-fd13d553c14d",
+      "name": "Call 'Job offer'",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "jql2sl58TEpPlUll",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/jql2sl58TEpPlUll",
+          "cachedResultName": "profil page extraction"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        144,
+        -80
+      ],
+      "id": "84d78846-94e6-4730-85e6-63eae4247c36",
+      "name": "Call 'profil page extraction'",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.jina.ai/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'jina-embeddings-v3', task: 'text-matching', input: $json.input } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "id": "ce7ee78d-284e-41f1-bdd4-3e6304a33433",
+      "name": "semantic match"
+    },
+    {
+      "parameters": {
+        "jsCode": "const profil = $(\"Call 'profil page extraction'\").first().json.output;\nconst job = $(\"Call 'Job offer'\").first().json.output;\n\nconst propre = x => (typeof x === 'string' ? x.replace(/\\s+/g, ' ').trim() : '');\nconst norm = a => (a || []).map(s => propre(s).toLowerCase()).filter(Boolean);\n\n// ---------- 1. COMPÉTENCES ----------\n// Texte construit à partir des VALEURS uniquement (pas des noms de clés)\nconst valeurs = [];\n(profil.competences || []).forEach(g => valeurs.push(g.groupe, ...(g.competences || [])));\n(profil.experiences || []).forEach(e =>\n  valeurs.push(e.poste, ...(e.realisations || []), ...(e.tags || [])));\n(profil.projets || []).forEach(p =>\n  valeurs.push(p.nom, ...(p.description || []), ...(p.tags || [])));\nvaleurs.push(...(profil.toutes_competences || []), profil.resume);\n\nconst texteBase = valeurs.filter(x => typeof x === 'string' && x).join(' | ').toLowerCase();\n\nconst esc = s => String(s).replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst mot = (s, t) =>\n  new RegExp('(^|[^a-z0-9])' + esc(String(s).toLowerCase()) + '($|[^a-z0-9])').test(t);\n\nconst trouve = s => mot(s, texteBase);\n\nconst alternatives = (job.competences_alternatives || []).map(norm).filter(g => g.length);\nconst dansAlt = new Set(alternatives.flat());\nconst oblig = norm(job.competences_obligatoires).filter(s => !dansAlt.has(s));\nconst souh = norm(job.competences_souhaitees).filter(s => !oblig.includes(s) && !dansAlt.has(s));\nconst concepts = norm(job.concepts_techniques)\n  .filter(s => !oblig.includes(s) && !souh.includes(s) && !dansAlt.has(s));\n\nconst pct = (n, d) => (d ? Math.round(100 * n / d) : null);\n\n// Obligatoires : 1 point par skill ; 1 point par groupe alternatif si au moins un est trouvé\nconst groupes = alternatives.map(opts => ({\n  options: opts,\n  trouvees: opts.filter(trouve),\n  ok: opts.some(trouve)\n}));\nconst totalOblig = oblig.length + groupes.length;\nconst okOblig = oblig.filter(trouve).length + groupes.filter(g => g.ok).length;\n\nconst souhaitesTout = [...souh, ...concepts];\n\nconst competences = {\n  obligatoires: {\n    trouvees: oblig.filter(trouve),\n    non_trouvees: oblig.filter(s => !trouve(s)),\n    groupes_alternatifs: groupes,\n    score: pct(okOblig, totalOblig)\n  },\n  souhaitees: {\n    trouvees: souhaitesTout.filter(trouve),\n    non_trouvees: souhaitesTout.filter(s => !trouve(s)),\n    score: pct(souhaitesTout.filter(trouve).length, souhaitesTout.length)\n  }\n};\n\n// ---------- 2. LANGUES ----------\nconst NIVEAUX = [\n  ['native', 5], ['bilingual', 5], ['c2', 5], ['c1', 5],\n  ['fluent', 4], ['professional', 4], ['advanced', 4], ['b2', 4],\n  ['upper-intermediate', 3], ['intermediate', 3], ['b1', 3],\n  ['a2', 2], ['basic', 1], ['beginner', 1], ['a1', 1]\n];\nconst niveauNum = txt => {\n  const t = String(txt || '').toLowerCase();\n  const hit = NIVEAUX.find(([k]) =>\n    /^[abc][12]$/.test(k)\n      ? new RegExp('(^|[^a-z0-9])' + k + '($|[^a-z0-9])').test(t)\n      : t.includes(k));\n  return hit ? hit[1] : null;\n};\n\nconst langues = (job.langues || []).map(req => {\n  const cand = (profil.langues || []).find(l =>\n    String(l.langue).toLowerCase() === String(req.langue).toLowerCase());\n  if (!cand) return { langue: req.langue, requis: req.niveau, candidat: null, score: 0 };\n  const r = niveauNum(req.niveau), c = niveauNum(cand.niveau);\n  return {\n    langue: req.langue, requis: req.niveau, candidat: cand.niveau,\n    score: r && c ? Math.round(100 * Math.min(1, c / r)) : null\n  };\n});\nconst validesL = langues.filter(l => l.score !== null);\nconst scoreLangues = validesL.length\n  ? Math.round(validesL.reduce((a, l) => a + l.score, 0) / validesL.length)\n  : null;\n\n// ---------- 3. TEXTES POUR LES EMBEDDINGS ----------\nconst missions = (job.missions || [])\n  .map(m => propre(m))\n  .filter(Boolean)\n  .map((m, i) => ({ id: i + 1, mission: m }));\n\n// Preuves concrètes uniquement (pas les listes de compétences)\nconst chunksProfil = [\n  profil.resume,\n  ...(profil.experiences || []).flatMap(e =>\n    (e.realisations || []).map(r => `${e.poste || ''} (${e.entreprise || ''}): ${r}`)),\n  ...(profil.projets || []).map(p =>\n    `${p.nom}: ${(p.description || []).join(' ')} (${(p.tags || []).join(', ')})`)\n].map(propre).filter(Boolean);\n\n// Formation requise : OBJET -> STRING\nconst fr = job.formation_requise;\nconst formationRequise = (fr && typeof fr === 'object' && (fr.niveau || (fr.domaines || []).length))\n  ? propre(`${fr.niveau || ''} in ${(fr.domaines || []).join(', ')}`)\n  : (typeof fr === 'string' ? propre(fr) : '');\n\n// Diplômes seulement (sans certifications)\nconst chunksFormation = (profil.formation || [])\n  .filter(f => f.diplome)\n  .map(f => propre(`${f.diplome}${f.domaine_formation ? ' in ' + f.domaine_formation : ''}`))\n  .filter(Boolean);\n\n// Niveau (déterministe)\nconst NIVEAU_NUM = { 'bac+2': 2, 'bac+3': 3, 'bac+5': 5, 'bac+8': 8 };\nconst niveauCandidat = Math.max(0, ...(profil.formation || []).map(f => NIVEAU_NUM[f.niveau_formation] || 0));\nconst nivTxt = (typeof fr === 'object' ? fr?.niveau : fr) || '';\nconst niveauRequis =\n  /bachelor|licence|bac\\s*\\+\\s*3/i.test(nivTxt) ? 3\n  : /master|ing[ée]nieur|bac\\s*\\+\\s*5/i.test(nivTxt) ? 5\n  : null;\n\nconst input = [\n  ...missions.map(m => m.mission),\n  ...chunksProfil,\n  ...(formationRequise ? [formationRequise] : []),\n  ...chunksFormation\n];\n\n// Garde-fou : indique l'index exact si un élément est invalide\ninput.forEach((x, i) => {\n  if (typeof x !== 'string' || !x) throw new Error(`input[${i}] invalide : ${JSON.stringify(x)}`);\n});\n\nreturn [{ json: {\n  competences,\n  langues: { details: langues, score: scoreLangues },\n  input,\n  nM: missions.length,\n  nP: chunksProfil.length,\n  hasFormation: !!formationRequise,\n  nF: chunksFormation.length,\n  missions, chunksProfil, chunksFormation, formationRequise,\n  formationMeta: {\n    niveauRequis,\n    niveauCandidat,\n    equivalence: !!(typeof fr === 'object' && fr?.experience_equivalente_acceptee),\n    procheAcceptee: !!(typeof fr === 'object' && fr?.discipline_proche_acceptee)\n  }\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        0
+      ],
+      "id": "76ec7e37-8c1d-4ce0-a68f-878142c2c7ae",
+      "name": "score matching"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        320,
+        0
+      ],
+      "id": "f98c671d-a954-4952-a998-c6ed22101ae5",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "content": "CV scoring\n",
+        "height": 336,
+        "width": 736,
+        "color": "#9E4747"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        288,
+        -96
+      ],
+      "typeVersion": 1,
+      "id": "cbc4e497-be5b-422a-84d3-9089fe9ba3d1",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f92ae013-e1e3-447b-b1a0-583e899f2363",
+              "leftValue": "={{ $json[\"Que voulez-vous faire ?\"] }}",
+              "rightValue": "Générer mon CV adapté",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "6a361523-b38e-4261-9d58-0545658f0717",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1488,
+        64
+      ],
+      "id": "53bcec64-a793-4b05-a44c-cfad80c73e22",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---------- 0. DONNÉES ----------\nconst prep = $('score matching').first().json;\nconst { nM, nP, hasFormation, nF, missions, chunksProfil, chunksFormation } = prep;\n\nconst resp = $input.first().json;\nif (!resp.data) throw new Error('Réponse embeddings invalide : ' + JSON.stringify(resp).slice(0, 300));\n\nconst vecs = [...resp.data].sort((a, b) => a.index - b.index).map(d => d.embedding);\n\nconst attendu = nM + nP + (hasFormation ? 1 : 0) + nF;\nif (vecs.length !== attendu)\n  throw new Error(`Nombre de vecteurs inattendu : ${vecs.length} reçus, ${attendu} attendus`);\n\nlet i = 0;\nconst vMissions  = vecs.slice(i, i += nM);\nconst vProfil    = vecs.slice(i, i += nP);\nconst vFormReq   = hasFormation ? vecs[i++] : null;\nconst vFormation = vecs.slice(i, i += nF);\n\n// ---------- 1. PARAMÈTRES ----------\nconst LOW = 0.25, HIGH = 0.75;   // à calibrer sur des paires CV/offre connues\nconst TOP_K = 2;                 // nb de chunks moyennés par mission\nconst BONUS_LANGUE_PLUS = 10;    // points par langue \"plus\" maîtrisée\n\n// ---------- 2. OUTILS ----------\nconst cosine = (a, b) => {\n  let dot = 0, na = 0, nb = 0;\n  for (let k = 0; k < a.length; k++) {\n    dot += a[k] * b[k];\n    na  += a[k] * a[k];\n    nb  += b[k] * b[k];\n  }\n  return na && nb ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;\n};\n\nconst toScore = c => Math.round(100 * Math.min(1, Math.max(0, (c - LOW) / (HIGH - LOW))));\n\n// k meilleurs chunks (triés par similarité décroissante)\nconst topK = (v, vecteurs, k = TOP_K) =>\n  vecteurs\n    .map((w, j) => ({ idx: j, cos: cosine(v, w) }))\n    .sort((a, b) => b.cos - a.cos)\n    .slice(0, k);\n\n// Nettoie les doublons du type \"X in X\"\nconst dedupe = s => (s ? s.replace(/^(.+?)\\s+in\\s+\\1$/i, '$1') : s);\n\n// ---------- 3. MISSIONS ----------\nconst detailsMissions = vMissions.map((v, k) => {\n  const top = topK(v, vProfil);\n  if (!top.length) {\n    return { id: missions[k].id, mission: missions[k].mission,\n             meilleur_extrait: null, autres_extraits: [], cosinus: null, score: 0 };\n  }\n  const cosMoy = top.reduce((a, t) => a + t.cos, 0) / top.length;\n  return {\n    id: missions[k].id,\n    mission: missions[k].mission,\n    meilleur_extrait: chunksProfil[top[0].idx],\n    autres_extraits: top.slice(1).map(t => chunksProfil[t.idx]),\n    cosinus: +top[0].cos.toFixed(4),\n    cosinus_moyen: +cosMoy.toFixed(4),\n    score: toScore(cosMoy)\n  };\n});\nconst scoreMissions = detailsMissions.length\n  ? Math.round(detailsMissions.reduce((a, m) => a + m.score, 0) / detailsMissions.length)\n  : null;\n\n// ---------- 4. FORMATION ----------\nlet formation = { requise: prep.formationRequise || null, meilleur_extrait: null, cosinus: null, score: null };\nif (hasFormation) {\n  if (nF === 0) {\n    formation.score = 0; // formation exigée, rien dans le profil\n  } else {\n    const [b] = topK(vFormReq, vFormation, 1);\n    formation = {\n      requise: prep.formationRequise,\n      meilleur_extrait: dedupe(chunksFormation[b.idx]),\n      cosinus: +b.cos.toFixed(4),\n      score: toScore(b.cos)\n    };\n  }\n}\n\n// ---------- 5. LANGUES (une langue \"plus\" n'est jamais une pénalité) ----------\nconst detLangues = prep.langues?.details || [];\nconst isPlus = d => /plus|bonus|nice|souhait/i.test(d.requis || '');\nconst requises = detLangues.filter(d => !isPlus(d));\nconst bonus    = detLangues.filter(d => isPlus(d) && d.candidat);\n\nlet scoreLangues;\nif (requises.length) {\n  const base = requises.reduce((a, d) => a + (d.candidat ? (d.score ?? 100) : 0), 0) / requises.length;\n  scoreLangues = Math.min(100, Math.round(base + BONUS_LANGUE_PLUS * bonus.length));\n} else if (detLangues.length) {\n  // uniquement des langues \"plus\" : pas de pénalité, bonus seulement\n  scoreLangues = Math.min(100, 70 + BONUS_LANGUE_PLUS * bonus.length);\n} else {\n  scoreLangues = null; // aucune exigence de langue -> composante écartée\n}\nconst langues = { ...(prep.langues || {}), score_amont: prep.langues?.score ?? null, score: scoreLangues };\n\n// ---------- 6. SCORE FINAL ----------\nconst comp = prep.competences;\nconst composantes = [\n  { nom: 'competences_obligatoires', score: comp.obligatoires.score, poids: 0.30 },\n  { nom: 'competences_souhaitees',   score: comp.souhaitees.score,   poids: 0.10 },\n  { nom: 'missions',                 score: scoreMissions,           poids: 0.30 },\n  { nom: 'langues',                  score: scoreLangues,            poids: 0.10 },\n  { nom: 'formation',                score: formation.score,         poids: 0.20 }\n];\n\n// Une composante sans donnée (null) est écartée et les poids sont renormalisés\nconst valides = composantes.filter(c => c.score !== null && c.score !== undefined);\nconst poidsTotal = valides.reduce((a, c) => a + c.poids, 0);\nconst scoreFinal = poidsTotal\n  ? Math.round(valides.reduce((a, c) => a + c.score * c.poids, 0) / poidsTotal)\n  : null;\n\nreturn [{ json: {\n  score_final: scoreFinal,\n  composantes,\n  competences: comp,\n  langues,\n  missions: { score: scoreMissions, details: detailsMissions },\n  formation\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        0
+      ],
+      "id": "e55dacbb-e415-471e-bda6-6b6a24ea4eb0",
+      "name": "final score"
+    },
+    {
+      "parameters": {
+        "formFields": {
+          "values": [
+            {
+              "fieldType": "html",
+              "html": "<div style=\"font-family:Arial,sans-serif;max-width:700px\">\n<h2>Score : {{ $json.score_final }}/100</h2>\n{{ $json.plafond_applique ? '<p><b>Score plafonné : une compétence obligatoire manque.</b></p>' : '' }}\n{{ $json.composantes.filter(c => c.score !== null && c.score !== undefined).length < 4 ? '<p style=\"color:#b45309\"><b>Score peu fiable : moins de 4 critères sur 5 ont pu être évalués.</b></p>' : '' }}\n\n<h3>Détail du score</h3>\n{{ $json.composantes.map(c => ({competences_obligatoires:'Compétences obligatoires',competences_souhaitees:'Compétences souhaitées',missions:'Missions',langues:'Langues',formation:'Formation'}[c.nom] ?? c.nom) + ' : <b>' + (c.score === null || c.score === undefined ? 'non évalué' : c.score + '/100') + '</b>').join('<br>') }}\n\n<h3>Compétences obligatoires manquantes</h3>\n{{ $json.competences.obligatoires.score === null ? \"Non évalué : aucune compétence obligatoire détectée dans l'offre\" : (($json.obligatoires_manquantes ?? $json.competences.obligatoires.non_trouvees).join(', ') || 'Aucune') }}\n\n<h3>Compétences souhaitées manquantes</h3>\n{{ $json.competences.souhaitees.score === null ? \"Non évalué : aucune compétence souhaitée détectée dans l'offre\" : ($json.competences.souhaitees.non_trouvees.join(', ') || 'Aucune') }}\n\n<h3>Missions peu couvertes</h3>\n{{ ($json.missions?.details ?? []).filter(m => m.score < 40).map(m => '• ' + m.mission + ' (' + m.score + '/100)').join('<br>') || 'Aucune' }}\n</div>"
+            },
+            {
+              "fieldLabel": "Que voulez-vous faire ?",
+              "fieldType": "radio",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Générer mon CV adapté"
+                  },
+                  {
+                    "option": "Arrêter ici"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "c577c92d-510e-4573-a2bd-b6730f0065ac",
+      "name": "user interaction"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=PROFIL :\n{{ JSON.stringify($('Call \\'profil page extraction\\'').first().json.output) }}\n\nOFFRE :\n{{ JSON.stringify($('Call \\'Job offer\\'').first().json.output) }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Tu rédiges un CV d'UNE SEULE PAGE adapté à une offre d'emploi, à partir du seul profil du candidat.  RÈGLES STRICTES - Le profil est la seule source de vérité. N'invente rien : compétence, outil, diplôme, entreprise, poste, date, chiffre, résultat, lien ou coordonnée absents du profil. - Les compétences listées dans « ABSENTES DU PROFIL » n'apparaissent nulle part, même sous forme d'allusion (« notions de », « familier avec »). - Une exigence de l'offre non couverte par le profil est ignorée, jamais comblée. - Une section du template sans donnée est supprimée, pas remplie avec du texte générique.  LONGUEUR - Le CV tient sur UNE SEULE PAGE, quel que soit le niveau du candidat. - Respecte strictement les LIMITES OBLIGATOIRES du message utilisateur. - Si le contenu dépasse la limite, supprime d'abord les éléments les moins pertinents pour l'offre.  SÉLECTION DU CONTENU - Expériences, stages et projets : garde ceux qui correspondent le plus au poste visé, du plus pertinent au moins pertinent. Jamais au hasard, jamais tous par défaut. - Compétences : garde celles demandées par l'offre ou proches de ses besoins, classées par pertinence. Supprime celles sans lien avec le poste. - Certifications et langues : garde celles utiles pour ce poste. - Pour chaque élément gardé, retiens les réalisations qui correspondent le mieux aux missions de l'offre.  AUTORISÉ - Sélectionner, réordonner, condenser et reformuler avec le vocabulaire de l'offre, seulement si le profil prouve le même concept.  LANGUE : tout le CV, titres inclus, dans la langue de l'offre. Les noms propres et technologies restent inchangés.  FORMAT : suis exactement le template. Renvoie uniquement le CV en Markdown, sans commentaire ni bloc de code."
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "=OFFRE :\n{{ JSON.stringify($(\"Call 'Job offer'\").first().json.output) }}\n\nPROFIL (source de vérité) :\n{{ JSON.stringify($(\"Call 'profil page extraction'\").first().json.output) }}\n\nABSENTES DU PROFIL (à ne jamais ajouter) :\n{{ JSON.stringify([...($(\"score matching\").first().json.obligatoires_manquantes ?? $(\"score matching\").first().json.competences?.obligatoires?.non_trouvees ?? []), ...($(\"score matching\").first().json.competences?.souhaitees?.non_trouvees || [])]) }}\n\nÀ METTRE EN AVANT :\n{{ JSON.stringify(($(\"score matching\").first().json.missions?.details || []).filter(m => m.score >= 50).map(m => m.meilleur_extrait)) }}\n\nOBJECTIF : un CV COMPLET et RICHE qui remplit une page A4 entière, entre 450 et 500 mots. Ni moins (page vide en bas), ni plus.\n\nSTRUCTURE À RESPECTER :\n- Profile : 4 phrases (40 à 60 mots), avec des faits précis du profil.\n- Technical Skills : 4 à 5 catégories regroupant TOUTES les compétences du profil liées au poste, sans en omettre aucune. Une compétence est « liée au poste » si l'offre la mentionne, ou si elle appartient au même domaine ou aux mêmes outils que les missions de l'offre. Classe catégories et compétences de la plus pertinente à la moins pertinente. Maximum 2 lignes par catégorie.\n- Experience : 3 entrées maximum (expériences et stages les plus pertinents pour l'offre, du plus pertinent au moins pertinent). 3 à 4 puces par entrée, 15 à 30 mots par puce, avec outils, contexte et résultats chiffrés SEULEMENT s'ils sont dans le profil. Plus une ligne Technologies.\n- Projects : 3 projets maximum, les plus pertinents pour l'offre, 2 à 3 puces chacun max.\n- Education : TOUTES les formations du profil, sans exception, sans filtrage, 1 ligne chacune, de la plus récente à la plus ancienne.\n- Certifications and Languages : toutes celles utiles pour le poste.\n\nRÈGLES DE CHOIX :\n- Si le profil contient peu de matière, développe chaque réalisation (contexte, outils, résultat). N'ajoute jamais de contenu inventé.\n- S'il en contient trop, retire d'abord les éléments les moins pertinents pour l'offre (jamais la formation).\n\nTEMPLATE DU CV (remplace chaque <...> par les données du profil ; supprime les sections vides ; mets en gras les mots-clés de l'offre présents dans le profil) :\n\n# <NOM COMPLET>\n<Poste actuel | 2 à 3 compétences pertinentes>\n<Ville, Pays> | <Téléphone> | <Email> | <LinkedIn> | <GitHub> | <Portfolio>\n\n## Profile\n<4 phrases>\n\n## Technical Skills\n- **<Catégorie> :** <compétences du profil liées au poste>\n\n## Experience\n### <Poste> – <Entreprise> (<début> – <fin>)\n- <réalisation>\n- **Technologies :** <outils>\n\n## Projects\n### <Nom du projet>\n- <description>\n- **Technologies :** <outils>\n\n## Education\n**<Diplôme>** – <École>, <Ville, Pays> (<début> – <fin>)\n(1 ligne par formation ; si la ligne est trop longue, abrège le nom de l'école)\n\n## Certifications and Languages\n**Certifications :** <certification> (<organisme>)\n**Languages :** <langue> (<niveau>)\n\nCONSIGNE : génère le CV en Markdown, dans la langue de l'offre (titres compris). Respecte la STRUCTURE et l'OBJECTIF de longueur. N'invente rien, ne laisse aucun <...> et renvoie uniquement le CV."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1408,
+        -96
+      ],
+      "id": "7cf083d5-3d8b-4439-a47c-cb3dbbb22950",
+      "name": "cv_generator"
+    },
+    {
+      "parameters": {
+        "mode": "markdownToHtml",
+        "markdown": "={{ $json.text }}",
+        "options": {
+          "simpleLineBreaks": true
+        }
+      },
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        -96
+      ],
+      "id": "4ea670e9-2b25-44e9-b4de-4d06eafdd2c1",
+      "name": "Markdown"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "returnBinary",
+        "completionTitle": "Ton CV est prêt",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1968,
+        -96
+      ],
+      "id": "5e618346-6446-4e71-b4bf-abfd577a52bc",
+      "name": "result"
+    },
+    {
+      "parameters": {
+        "html": "=<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>\n@page{size:A4;margin:10mm 12mm}\n*{-webkit-print-color-adjust:exact;print-color-adjust:exact}\nbody{font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:11pt;line-height:1.3;color:#1a1a1a;margin:0}\nh1{font-size:26pt;font-weight:700;letter-spacing:.5px;text-align:center;color:#12355b;margin:0 0 2px}\nh1+p{text-align:center;font-size:10.5pt;color:#444;margin:0 0 6px}\nh2{font-size:12pt;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#12355b;border-bottom:1px solid #9db4cc;margin:9px 0 4px;padding-bottom:1px;break-after:avoid}\nh3{font-size:11pt;font-weight:700;margin:5px 0 1px;color:#000;break-after:avoid}\np{margin:2px 0;text-align:justify}\nul{margin:1px 0 2px;padding-left:16px}\nli{margin:0 0 1px;text-align:justify}\nli::marker{color:#12355b}\nstrong{font-weight:700}\na{color:#12355b;text-decoration:none}\nh3,li,p{break-inside:avoid}\n</style></head><body>{{ $json.data }}</body></html>",
+        "additionalOptions": {}
+      },
+      "type": "n8n-nodes-pdfbolt.pdfBolt",
+      "typeVersion": 1,
+      "position": [
+        1824,
+        -96
+      ],
+      "id": "35fcf6a5-4eab-41b6-bb51-e1f299278479",
+      "name": "PDFBolt"
+    },
+    {
+      "parameters": {
+        "content": "cv_generator",
+        "height": 416,
+        "width": 800,
+        "color": "#594171"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1376,
+        -160
+      ],
+      "typeVersion": 1,
+      "id": "830c423d-d1c5-41b2-baeb-4f817c0aae43",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "formTitle": "Extraire le texte d'un portfilio",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "url profil"
+            },
+            {
+              "fieldLabel": "Importation PDF profil",
+              "fieldType": "file"
+            },
+            {
+              "fieldLabel": "text profil"
+            },
+            {
+              "fieldLabel": "text job"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "27acfa40-fdb8-41c2-aad9-d006194ee861",
+      "name": "profil and job offer"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Call 'Job offer'": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Call 'profil page extraction'": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "semantic match": {
+      "main": [
+        [
+          {
+            "node": "final score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "score matching": {
+      "main": [
+        [
+          {
+            "node": "semantic match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "score matching",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "cv_generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "cv_generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "final score": {
+      "main": [
+        [
+          {
+            "node": "user interaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "user interaction": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cv_generator": {
+      "main": [
+        [
+          {
+            "node": "Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown": {
+      "main": [
+        [
+          {
+            "node": "PDFBolt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDFBolt": {
+      "main": [
+        [
+          {
+            "node": "result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "profil and job offer": {
+      "main": [
+        [
+          {
+            "node": "Call 'profil page extraction'",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Call 'Job offer'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5f128231-651f-451c-b434-c457d8470cea",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "XPqVaF2U4EzE2J0c",
+  "tags": []
+}

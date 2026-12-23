@@ -1,0 +1,105 @@
+{
+  "name": "Job offer",
+  "nodes": [
+    {
+      "parameters": {
+        "text": "={{ $json[\"text job\"] }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"langue_source\": { \"type\": \"string\", \"enum\": [\"fr\", \"en\"] },\n    \"titre_poste\": { \"type\": \"string\", \"description\": \"Exact title as written; empty if none\" },\n    \"entreprise\": { \"type\": \"string\", \"description\": \"Company name only\" },\n    \"lieu\": { \"type\": \"string\", \"description\": \"Job location only\" },\n    \"missions\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"ALL responsibilities, copied exactly, one per bullet, without bullet symbol\"\n    },\n    \"formation_requise\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"properties\": {\n        \"niveau\": { \"type\": \"string\" },\n        \"domaines\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n        \"discipline_proche_acceptee\": { \"type\": \"boolean\" },\n        \"experience_equivalente_acceptee\": { \"type\": \"boolean\" }\n      }\n    },\n    \"competences_obligatoires\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"lowercase, one named technology per item\"\n    },\n    \"competences_alternatives\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n      \"description\": \"Groups of alternatives (or, /), lowercase\"\n    },\n    \"competences_souhaitees\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"lowercase, preferred technologies only\"\n    },\n    \"concepts_techniques\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"lowercase technical concepts, e.g. rag, mcp, ci/cd\"\n    },\n    \"langues\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"langue\": { \"type\": \"string\" },\n          \"niveau\": { \"type\": \"string\" }\n        },\n        \"required\": [\"langue\"]\n      }\n    },\n    \"conditions_obligatoires\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"experience_min_annees\": { \"type\": \"number\" }\n  },\n  \"required\": [\"langue_source\", \"missions\"]\n}",
+        "options": {
+          "systemPromptTemplate": "Extract a job offer from the text below. Use ONLY what is explicitly written; never invent or infer.\n\n- Missing field: leave empty or omit.\n- Copy titles, levels, degrees and locations exactly, with original capitalization. No translating. Skills and concepts are lowercase.\n- \"titre_poste\": if no title is written, leave empty. \"entreprise\": company name only.\n- \"lieu\": job location only, not company group locations.\n- \"missions\": ALL listed responsibilities, copied exactly, one per bullet (✓, -, •), without the bullet symbol.\n- \"formation_requise\": the education required, only if written.\n  - \"niveau\": level/degree copied exactly (e.g. \"Bachelor's or master's degree\").\n  - \"domaines\": every field of study named, copied exactly.\n  - \"discipline_proche_acceptee\": true only if the text accepts a \"related discipline\" or similar.\n  - \"experience_equivalente_acceptee\": true only if the text accepts \"equivalent practical experience\" or similar.\n- \"competences_obligatoires\": named technologies, tools, languages, standards only. If required and optional are not distinguished, put all here.\n- \"competences_alternatives\": skills joined by \"ou\"/\"or\"/\"or equivalent\" or \"/\" (e.g. \"JSON/XML\", \"for example JavaScript, Python or Node-RED\") go here as groups, e.g. [[\"json\",\"xml\"],[\"javascript\",\"python\",\"node-red\"]], not in obligatoires. An \"or\" inside a preferred/plus section does NOT create a group.\n- \"competences_souhaitees\": named technologies under preferred/plus/souhaité/apprécié. A skill already in obligatoires or in an alternatives group is not repeated here.\n- \"concepts_techniques\": named technical concepts and methods that are required or preferred (e.g. rag, llm, mcp, ci/cd, sli/slo, vector database). Mark nothing else.\n- Never include personal qualities (curiosity, rigor) or vague practices (teamwork, ownership).\n- \"langues\": language and level copied exactly.\n- \"conditions_obligatoires\": items marked mandatory (certificate, licence, eligibility). A certification \"appréciée\" or \"a plus\" goes in competences_souhaitees. Exclude statements of openness (diversity, disability, junior welcome) and the diploma (see formation_requise).\n- \"experience_min_annees\": only if a number is written; for a range, use the minimum.\n- Ignore menus, footers, company boilerplate and duplicates."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        32
+      ],
+      "id": "99965757-b3bf-41c3-83c6-f3e984d57a3c",
+      "name": "Information Extractor",
+      "retryOnFail": true,
+      "waitBetweenTries": 999
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        224
+      ],
+      "id": "c2604e63-27f6-4696-9a41-66d966818df7",
+      "name": "Google Gemini Model"
+    },
+    {
+      "parameters": {
+        "content": "## Job offer extraction pipeline\n",
+        "height": 400,
+        "width": 736,
+        "color": "#8D733A"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -512,
+        -32
+      ],
+      "typeVersion": 1,
+      "id": "0e587c9b-681b-4a7c-9044-881edf3d29e7",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -384,
+        32
+      ],
+      "id": "75b60776-daaa-4ced-8dbb-014843583b4c",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Gemini Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c8227766-497a-4c9c-9cd4-124bcde5d9a8",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "ccn9fi1O4kRqcwg5",
+  "tags": []
+}

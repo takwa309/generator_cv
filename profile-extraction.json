@@ -1,0 +1,291 @@
+{
+  "name": "profil page extraction",
+  "nodes": [
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json['url profil'] }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "id": "45880a32-16f5-4997-9e97-6feb5bdabd6c"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "dd075748-f634-4566-838c-9fc54e112bd2",
+                    "leftValue": "={{ $json['Importation PDF profil'] }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "exists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "0eb01910-4ecf-4754-bf77-377bbafeb439",
+                    "leftValue": "={{ $json['text profil'] }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "fd413ab0-ef8a-4c34-8508-8407647cc663",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.data || $json.text || $json['text profil'] }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"langue_source\": { \"type\": \"string\", \"enum\": [\"fr\", \"en\"] },\n    \"identite\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"properties\": {\n        \"nom\": { \"type\": \"string\" },\n        \"titre_professionnel\": { \"type\": \"string\", \"description\": \"Exact title as written, no added keywords\" },\n        \"email\": { \"type\": \"string\" },\n        \"telephone\": { \"type\": \"string\" },\n        \"ville_pays\": { \"type\": \"string\", \"description\": \"Location exactly as written, do not add a city\" }\n      },\n      \"required\": [\"nom\"]\n    },\n    \"resume\": { \"type\": \"string\" },\n    \"experiences\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"poste\": { \"type\": \"string\", \"description\": \"Job title only, copied exactly, e.g. AI Engineer Intern\" },\n          \"entreprise\": { \"type\": \"string\", \"description\": \"Company name only, never a sentence or note\" },\n          \"debut\": { \"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}$\" },\n          \"fin\": { \"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}$\" },\n          \"realisations\": { \"type\": \"array\", \"items\": { \"type\": \"string\" }, \"description\": \"Explicit details of related sections: methods, metrics, decisions, tests\" },\n          \"tags\": { \"type\": \"array\", \"maxItems\": 8, \"items\": { \"type\": \"string\" }, \"description\": \"lowercase terms listed under this item\" }\n        },\n        \"required\": [\"poste\"]\n      }\n    },\n    \"projets\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"nom\": { \"type\": \"string\" },\n          \"description\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n          \"tags\": { \"type\": \"array\", \"maxItems\": 8, \"items\": { \"type\": \"string\" }, \"description\": \"lowercase terms listed under this item\" }\n        },\n        \"required\": [\"nom\"]\n      }\n    },\n    \"competences\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"groupe\": { \"type\": \"string\" },\n          \"competences\": { \"type\": \"array\", \"items\": { \"type\": \"string\" }, \"description\": \"EVERY term of the group, copied exactly\" },\n          \"tags\": { \"type\": \"array\", \"items\": { \"type\": \"string\" }, \"description\": \"lowercase terms, no limit\" }\n        },\n        \"required\": [\"groupe\"]\n      }\n    },\n    \"toutes_competences\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"Flat, deduplicated list of all skill terms from all groups\"\n    },\n    \"formation\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"etablissement\": { \"type\": \"string\" },\n          \"diplome\": { \"type\": \"string\", \"description\": \"Exact degree title as written, never modified\" },\n          \"lieu\": { \"type\": \"string\" },\n          \"debut\": { \"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}$\" },\n          \"fin\": { \"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}$\" },\n          \"domaine_formation\": { \"type\": \"string\", \"description\": \"Field of study, max 8 words, using words from the text. May be inferred.\" },\n          \"niveau_formation\": { \"type\": \"string\", \"enum\": [\"bac+2\", \"bac+3\", \"bac+5\", \"bac+8\"], \"description\": \"May be inferred; omit if unclear\" }\n        },\n        \"required\": [\"diplome\"]\n      }\n    },\n    \"certifications\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"nom\": { \"type\": \"string\", \"description\": \"Certification title only, without the issuer\" },\n          \"organisme\": { \"type\": \"string\", \"description\": \"Issuer, e.g. Coursera, DataCamp\" }\n        },\n        \"required\": [\"nom\"]\n      }\n    },\n    \"langues\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": { \"langue\": { \"type\": \"string\" }, \"niveau\": { \"type\": \"string\" } },\n        \"required\": [\"langue\"]\n      }\n    },\n    \"autres\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"properties\": { \"titre\": { \"type\": \"string\" }, \"description\": { \"type\": \"string\" } },\n        \"required\": [\"titre\"]\n      }\n    }\n  },\n  \"required\": [\"langue_source\", \"identite\"]\n}",
+        "options": {
+          "systemPromptTemplate": "Extract a resume profile from the text below. Use ONLY what is explicitly written; never invent or infer, except for the fields \"domaine_formation\" and \"niveau_formation\" described below.\n\n- Extract ALL experiences, ALL projects and ALL skill groups. Do not stop early.\n- Missing section/field: leave empty or omit.\n- Copy names, titles, levels exactly. No rewriting, normalizing or translating.\n- Dates: \"YYYY-MM\". If a range is written \"Month to Month YYYY\", apply the year to both dates. Year only or none: omit.\n- Experiences: \"poste\" is the job title only (e.g. \"AI Engineer Intern\"); \"entreprise\" is the company name only (e.g. \"Dotcom\"), never a sentence or a note such as \"Code, not public\". Copy the title exactly as written.\n- For an experience, put in \"realisations\" the explicit details of the related sections (methods, metrics, decisions, tests) when they are written for that same work. Do not add anything else.\n- Tags: lowercase keywords taken from terms listed under that item. Max 8 per experience and project. No limit for skill groups.\n- Skill groups: \"competences\" must list EVERY term of the group, copied exactly. Also fill \"toutes_competences\": the flat, deduplicated list of all skill terms.\n- Certifications: \"nom\" is the title only; the issuer (e.g. Coursera, DataCamp) goes in \"organisme\".\n- Projects: do not repeat a project already listed in experiences.\n- \"autres\": only explicit content fitting no other section (volunteering, awards, publications).\n- Ignore menus, buttons, footers, forms and duplicates.\n- Education: \"diplome\" is the exact degree title as written, never modified. For each degree, fill:\n  - \"domaine_formation\": a short phrase (max 8 words) naming the field of study, based on the whole profile (degree, experiences, projects, skills, certifications). Use words that appear in the text.\n  - \"niveau_formation\": one of \"bac+2\", \"bac+3\", \"bac+5\", \"bac+8\", or omit if unclear.\n  These are the only fields where you may infer. Never change, complete or reword \"diplome\"."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        16
+      ],
+      "id": "5e0a321b-c46d-4060-959d-e6b85cdb51d1",
+      "name": "Information Extractor",
+      "retryOnFail": true,
+      "waitBetweenTries": 999
+    },
+    {
+      "parameters": {
+        "url": "=https://r.jina.ai/{{ $json['url profil'].trim() }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 240000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        -128
+      ],
+      "id": "8fd95dfa-cdc4-46d2-b17c-7a332ce7cfb4",
+      "name": "scraping web (jina)",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "=Importation_PDF_profil",
+        "options": {
+          "joinPages": true
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        160
+      ],
+      "id": "655df623-1090-482b-80bf-aeeff7234c61",
+      "name": "Extract from PDF"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        192
+      ],
+      "id": "47931c0c-c356-45b7-a6a3-458f54369f80",
+      "name": "Google Gemini Model"
+    },
+    {
+      "parameters": {
+        "content": "## Profile Extraction Pipeline\n",
+        "height": 512,
+        "width": 1152,
+        "color": "#2D713B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -128,
+        -160
+      ],
+      "typeVersion": 1,
+      "id": "cbb14aba-d322-4338-bb8e-a21dbbe9404f",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        16
+      ],
+      "id": "61f8306e-140d-4618-a84d-97b177e8e80d",
+      "name": "When Executed by Another Workflow",
+      "alwaysOutputData": false
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "scraping web (jina)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract from PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "scraping web (jina)": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from PDF": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "aba45065-11e0-4a7f-81b9-b0139b7b5ba4",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "jql2sl58TEpPlUll",
+  "tags": []
+}
