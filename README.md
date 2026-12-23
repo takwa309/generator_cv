@@ -2,7 +2,6 @@
 
 Generates a tailored PDF resume for a job offer. The workflow compares a candidate profile with the offer, shows a match score and the gaps, then lets the user decide whether to generate the resume.
 
-![Main workflow](screenshots/cv-generator-workflow.png)
 
 ## How it works
 
@@ -26,7 +25,7 @@ flowchart TD
     M --> N[Markdown to HTML to PDF with PDFBolt]
 ```
 
-The project has three workflows: the main one, plus two sub-workflows for [profile extraction](screenshots/profile-extraction.png) and [job offer extraction](screenshots/job-offer-extraction.png).
+The project has three workflows: the main one, plus two sub-workflows for [profile extraction] and [job offer extraction].
 
 ## Match score
 
