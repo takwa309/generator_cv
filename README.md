@@ -59,17 +59,6 @@ n8n, Google Gemini 2.5 Flash, Jina Reader, Jina Embeddings (`jina-embeddings-v3`
 4. If the PDFBolt node is not recognized, install its community node.
 5. Run the main workflow and fill in the form. Use one profile source: URL, PDF or text. The job offer is pasted as text.
 
-## Limitations
 
-- The profile is extracted again at each run and is not reviewed by the user.
-- There is no fallback if a web page cannot be read.
-- Skill matching is exact, so synonyms or translated terms can be reported as missing.
-- The one-page length and the no-invention rule rely on the prompt. Check the resume before sending it.
-- The similarity thresholds still need calibration on known resume and offer pairs.
-
-## Possible improvements
-
-- Save a master profile after a manual review.
-- Accept a job offer link.
 - Let the user edit the content before the PDF is created.
 - Verify the generated resume against the profile automatically.
